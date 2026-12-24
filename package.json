@@ -15,7 +15,7 @@
     "build": "nuxt generate && node scripts/package.mjs",
     "test": "node --experimental-strip-types --test tests/*.test.ts",
     "typecheck": "nuxt typecheck",
-    "test:browser": "node tests/browser.mjs",
+    "test:browser": "node tests/browser.mjs && node tests/popup-fill.mjs",
     "release": "npm run build && node scripts/archive.mjs"
   },
   "dependencies": {

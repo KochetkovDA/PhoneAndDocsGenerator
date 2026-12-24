@@ -10,7 +10,7 @@ export function usePopupActions() {
   function notify(text: string) {
     clearTimeout(timer)
     message.value = text
-    timer = setTimeout(() => (message.value = ''), 2300)
+    timer = setTimeout(() => (message.value = ''), 4500)
   }
 
   onUnmounted(() => clearTimeout(timer))
@@ -34,12 +34,21 @@ export function usePopupActions() {
         func: fillForm,
         args: [pair.phone, pair.doc, pair.code, national],
       })
+      const result = out?.result
+      if (!result) throw Error()
+      const labels = {
+        missing: 'поле не найдено',
+        ambiguous: 'выберите поле на странице',
+        occupied: 'уже есть данные',
+        length: 'не подходит длина',
+        rejected: 'форма отклонила значение',
+        same: 'без изменений',
+        filled: 'готово',
+      }
       notify(
-        out?.result === 2
+        result.changed === 2
           ? 'Оба поля заполнены'
-          : out?.result === 1
-            ? 'Заполнено одно поле'
-            : 'Нет однозначно подходящих пустых полей',
+          : 'Телефон — ' + labels[result.phone] + '. Документ — ' + labels[result.doc] + '.',
       )
     } catch {
       notify('На этой странице заполнение недоступно')
