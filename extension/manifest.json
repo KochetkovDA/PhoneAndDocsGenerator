@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "Генератор документа и телефона",
+  "description": "Телефоны и документы для локального тестирования форм",
+  "version": "0.1.0",
+  "permissions": ["activeTab", "scripting"],
+  "action": { "default_popup": "index.html", "default_title": "Генератор документа и телефона" }
+}

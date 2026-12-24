@@ -1,0 +1,77 @@
+name: Chrome extension
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npm run release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chrome-extension
+          path: release/document-phone-generator.zip
+          if-no-files-found: error
+
+  verify:
+    needs: package
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - if: runner.os != 'Linux'
+        run: npm run build
+      - uses: actions/download-artifact@v4
+        with:
+          name: chrome-extension
+          path: release
+      - shell: pwsh
+        run: Expand-Archive -LiteralPath release/document-phone-generator.zip -DestinationPath .output/unpacked
+      - run: npx playwright-core install --with-deps chromium --no-shell
+      - run: npm run test:browser
+        env:
+          EXTENSION_DIR: .output/unpacked
+
+  publish:
+    needs: verify
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: chrome-extension
+          path: release
+      - name: Publish ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" release/document-phone-generator.zip \
+            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Генератор документа и телефона $GITHUB_REF_NAME" \
+            --notes 'Скачайте document-phone-generator.zip и распакуйте в постоянную папку. На странице chrome://extensions включите режим разработчика и нажмите «Загрузить распакованное расширение». Выберите папку с manifest.json. Один архив для Windows, macOS и Linux.'
