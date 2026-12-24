@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "icons": "node scripts/icons.mjs",
     "postinstall": "nuxt prepare",
     "lint": "eslint . --max-warnings=0",
     "lint:fix": "eslint . --fix",

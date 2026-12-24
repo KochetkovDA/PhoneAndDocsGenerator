@@ -79,6 +79,32 @@ try {
   await form.setContent('<input name="phone"><input type="tel"><input name="passport" value="123">')
   assert.equal(await run(), 0)
   assert.equal(await form.locator('[name=passport]').inputValue(), '123')
+  await form.setContent(
+    '<form><input type="tel" value="+7 (___) ___-__-__"><input name="passport"></form>',
+  )
+  assert.equal(await run(), 2, 'Пустая маска с кодом страны')
+  assert.equal(await form.locator('input[type=tel]').inputValue(), '+7 (900) 000-00-00')
+  await form.setContent('<input type="tel" value="+7 (912) ___-__-__">')
+  assert.equal(await run(), 0, 'Не менять частично введённый телефон')
+  await form.setContent(
+    '<input type="tel" autocomplete="tel-country-code" value="+7"><input type="tel" autocomplete="tel-national">',
+  )
+  assert.equal(await run(), 1)
+  assert.equal(await form.locator('[autocomplete=tel-national]').inputValue(), '9000000000')
+  await form.setContent(
+    '<span id="label">Телефон</span><input aria-labelledby="label" maxlength="10">',
+  )
+  assert.equal(await run(), 1)
+  assert.equal(await form.locator('input').inputValue(), '9000000000')
+  await form.setContent(
+    '<form><input type="tel"></form><form><input inputmode="tel" value="+7"><input name="passport"></form>',
+  )
+  assert.equal(await run(), 2)
+  assert.equal(await form.locator('form:first-child input').inputValue(), '')
+  assert.equal(await form.locator('[inputmode=tel]').inputValue(), '+79000000000')
+  await form.setContent('<span>+7</span><input name="phone">')
+  assert.equal(await run(), 1)
+  assert.equal(await form.locator('input').inputValue(), '9000000000')
   console.log('OK: MV3, обе темы, история, избранное, настройки, поля формы')
 } finally {
   await ctx.close()

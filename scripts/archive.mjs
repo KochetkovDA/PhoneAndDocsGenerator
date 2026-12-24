@@ -18,5 +18,6 @@ const files = [
 const stream = pipeline(archive, createWriteStream(output))
 for (const name of files) archive.file('dist/' + name, { name })
 archive.directory('dist/assets', 'assets')
+archive.directory('dist/icons', 'icons')
 await Promise.all([archive.finalize(), stream])
 console.log(output, archive.pointer(), 'bytes')

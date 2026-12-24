@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises'
+import { cp, readFile, writeFile } from 'node:fs/promises'
 const src = 'dist'
 const manifest = JSON.parse(await readFile('extension/manifest.json', 'utf8'))
 const { version } = JSON.parse(await readFile('package.json', 'utf8'))
@@ -7,6 +7,7 @@ if (manifest.version !== version)
 if (process.env.GITHUB_REF_TYPE === 'tag' && process.env.GITHUB_REF_NAME !== 'v' + version) {
   throw new Error('Тег релиза должен совпадать с версией v' + version)
 }
+await cp('extension/icons', 'dist/icons', { recursive: true })
 await writeFile('dist/manifest.json', JSON.stringify(manifest, null, 2))
 let html = await readFile(src + '/index.html', 'utf8')
 // MV3 forbids inline executable scripts. Preserve inert JSON payloads.
