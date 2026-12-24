@@ -2,6 +2,7 @@ import { chromium } from 'playwright-core'
 import { resolve } from 'node:path'
 import assert from 'node:assert/strict'
 import { fillForm } from '../app/core/fill.ts'
+import { testAutofill } from './autofill.mjs'
 const path = resolve(process.env.EXTENSION_DIR || 'dist')
 const extensionName = 'Генератор документа и телефона'
 const ctx = await chromium.launchPersistentContext('', {
@@ -70,15 +71,40 @@ try {
   }
   assert.deepEqual(errors, [])
   const form = await ctx.newPage()
+  await testAutofill(form)
   await form.setContent('<form><input type="tel"><input name="passport"><input name="otp"></form>')
-  const run = () =>
-    form.evaluate('(' + fillForm.toString() + ')("+79000000000","4521000000","RU","9000000000")')
+  const fillFormSource = (...args) =>
+    '(' + fillForm.toString() + ')(...' + JSON.stringify(args) + ')'
+  const run = () => form.evaluate(fillFormSource('+79000000000', '4521000000', 'RU', '9000000000'))
   assert.equal(await run(), 2)
   assert.equal(await run(), 0)
   assert.equal(await form.locator('[name=otp]').inputValue(), '')
-  await form.setContent('<input name="phone"><input type="tel"><input name="passport" value="123">')
+  await form.setContent('<input type="tel"><input type="tel"><input name="passport" value="123">')
   assert.equal(await run(), 0)
   assert.equal(await form.locator('[name=passport]').inputValue(), '123')
+  const fillKz = () =>
+    form.evaluate(fillFormSource('+77011234567', '900101300001', 'KZ', '7011234567'))
+  await form.setContent(
+    '<form><input type="tel" name="iin"><input name="phone" maxlength="10"><input type="tel" name="other"></form>',
+  )
+  assert.equal(await fillKz(), 2)
+  assert.equal(await form.locator('[name=phone]').inputValue(), '7011234567')
+  assert.equal(await form.locator('[name=iin]').inputValue(), '900101300001')
+  assert.equal(await form.locator('[name=other]').inputValue(), '')
+  await form.setContent('<input type="tel"><input placeholder="Телефон для связи">')
+  assert.equal(await fillKz(), 1)
+  assert.equal(await form.locator('[type=tel]').inputValue(), '+77011234567')
+  await form.setContent(
+    '<input type="tel" name="phone" value="+7 (7__) ___-__-__"><input name="iin">',
+  )
+  assert.equal(await fillKz(), 2)
+  assert.equal(await form.locator('[name=phone]').inputValue(), '+7 (701) 123-45-67')
+  await form.setContent('<input type="tel" name="phone"><input name="idNumber">')
+  assert.equal(
+    await form.evaluate(fillFormSource('+27821234567', '9001010000080', 'ZA', '821234567')),
+    2,
+  )
+  assert.equal(await form.locator('[name=phone]').inputValue(), '+27821234567')
   await form.setContent(
     '<form><input type="tel" value="+7 (___) ___-__-__"><input name="passport"></form>',
   )

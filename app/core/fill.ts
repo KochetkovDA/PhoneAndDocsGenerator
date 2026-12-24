@@ -12,7 +12,7 @@ export function fillForm(phone: string, doc: string, code: string, national: str
     RU: /паспорт|passport/,
     KZ: /иин|\biin\b|жсн/,
     UZ: /пинфл|pinfl|jshshir/,
-    KG: /пин(?![а-я])|персональный номер|personal number|инн/,
+    KG: /\bpin (?:number|no)\b|пин(?![а-я])|персональный номер|personal number|инн/,
     ZA: /south african id|sa id|id number|identity number/,
     IN: /aadh?aar|aadhar/,
     PH: /\bpsn\b|philsys|national id/,
@@ -39,48 +39,68 @@ export function fillForm(phone: string, doc: string, code: string, national: str
   const digits = (s: string) => s.replace(/\D/g, '')
   const marker = /[_#xхXХ]/g
 
+  const trunk = ['KG', 'ZA', 'PH'].includes(code) ? '0' : ['RU', 'KZ'].includes(code) ? '8' : ''
+
+  // Only accept a mask when its fixed digits agree with the generated number.
+  function formatMask(mask: string) {
+    if (!/^[+\d\s()_#xхXХ.-]+$/.test(mask) || !mask.match(marker)) return
+    const template = mask.replace(/[^\d_#xхXХ]/g, '')
+    const options = mask.startsWith('+') ? [digits(phone)] : [national, digits(phone)]
+    if (trunk && !mask.startsWith('+')) options.push(trunk + national)
+    const match = options.find(
+      (number) =>
+        number.length === template.length &&
+        [...template].every((ch, i) => !/\d/.test(ch) || ch === number[i]),
+    )
+    if (!match) return
+    let index = 0
+    return mask.replace(/[\d_#xхXХ]/g, () => match.charAt(index++))
+  }
+
   function emptyPhone(el: HTMLInputElement) {
     const value = el.value.trim()
-    if (!value) return true
+    if (!value || value === prefix) return true
     if (!/^[+\d\s()_#xхXХ.-]+$/.test(value)) return false
     const fixed = digits(value)
     if (!fixed) return true
-    return (
-      fixed === digits(prefix) &&
-      (value.startsWith('+') || value.match(marker)?.length === national.length)
-    )
+    if (value.startsWith('+') && fixed === digits(prefix)) return true
+    // A user-entered partial number must never be treated as the initial mask.
+    return (value === el.defaultValue || value === el.placeholder) && Boolean(formatMask(value))
+  }
+
+  function hasSeparatePrefix(el: HTMLInputElement) {
+    const previous = el.previousElementSibling
+    if (previous instanceof HTMLSelectElement) {
+      const label = previous.selectedOptions[0]?.textContent ?? ''
+      return previous.value === prefix || label.match(/\+\d{1,3}\b/)?.[0] === prefix
+    }
+    if (previous instanceof HTMLInputElement) return previous.value === prefix
+    return previous?.textContent?.trim() === prefix
   }
 
   function phoneValue(el: HTMLInputElement) {
     const mask = el.value.match(marker) ? el.value : el.placeholder
-    const slots = mask.match(marker)?.length
-    const fixed = digits(mask)
-    const separatePrefix = el.previousElementSibling
-    const dialCode =
-      separatePrefix instanceof HTMLInputElement
-        ? separatePrefix.value
-        : separatePrefix?.textContent?.trim()
-    const local =
+    const formatted = formatMask(mask)
+    if (
+      formatted &&
+      el.type !== 'number' &&
+      (el.maxLength < 0 || el.maxLength >= formatted.length)
+    ) {
+      return formatted
+    }
+    if (
       el.autocomplete.endsWith('tel-national') ||
       el.maxLength === national.length ||
-      dialCode === prefix
-    if (
-      el.type !== 'number' &&
-      slots === national.length &&
-      /^[+\d\s()_#xхXХ.-]+$/.test(mask) &&
-      (!fixed || fixed === digits(prefix)) &&
-      (el.maxLength < 0 || el.maxLength >= mask.length)
-    ) {
-      let index = 0
-      return mask.replace(marker, () => national.charAt(index++))
-    }
-    if (local) return national
+      hasSeparatePrefix(el)
+    )
+      return national
     if (el.type === 'number' || el.maxLength === phone.length - 1) return phone.slice(1)
     return phone
   }
 
-  const phones: HTMLInputElement[] = [],
-    docs: HTMLInputElement[] = []
+  const phones: HTMLInputElement[] = []
+  const docs: HTMLInputElement[] = []
+  const namedPhone = (field: HTMLInputElement) => field.name.toLowerCase() === 'phone'
   for (const el of fields) {
     const s = describe(el)
     if (
@@ -89,20 +109,27 @@ export function fillForm(phone: string, doc: string, code: string, national: str
       )
     )
       continue
-    const isPhone =
-      el.type === 'tel' ||
+    const phoneHint =
       el.inputMode === 'tel' ||
       /^\+\d{1,3}[\s(.-]*[_#xх]/i.test(el.placeholder || el.value) ||
       /телефон|мобил|phone|mobile|msisdn|тел\.|телефона|teléfono|celular|\btel\b/.test(s)
     const isDoc =
       terms[code]?.test(s) || /document|документ|national id|identity number|id number/.test(s)
-    if (isDoc) {
+    if (namedPhone(el)) {
+      phones.push(el)
+    } else if (isDoc) {
       if (!el.value.trim()) docs.push(el)
-    } else if (isPhone && emptyPhone(el)) phones.push(el)
+    } else if (el.type === 'tel' || phoneHint) {
+      phones.push(el)
+    }
   }
   const d = docs.length === 1 ? docs[0] : undefined
   const candidates = d?.form ? phones.filter((field) => field.form === d.form) : phones
-  const p = candidates.length === 1 ? candidates[0] : undefined
+  // Rank before checking emptiness so a second click cannot fill a backup phone.
+  const named = candidates.filter(namedPhone)
+  const tel = candidates.filter((field) => field.type === 'tel')
+  const preferred = named.length ? named : tel.length ? tel : candidates
+  const p = preferred.length === 1 ? preferred[0] : undefined
   if (p && d && p.form !== d.form) return 0
 
   function set(el: HTMLInputElement | undefined, value: string) {
